@@ -1,0 +1,194 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusTrace - Claim History</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            transition: background 0.3s, color 0.3s;
+        }
+        .light-mode {
+            background: linear-gradient(135deg, #e6f0fa, #b3cde0);
+            color: #333;
+        }
+        .dark-mode {
+            background: linear-gradient(135deg, #1e2a44, #3c4f76);
+            color: #f0f0f0;
+        }
+        .college-mode {
+            background: linear-gradient(135deg, #004aad, #ffd60a);
+            color: #333;
+        }
+        .navbar {
+            background: #003087;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        .dark-mode .navbar, .college-mode .navbar {
+            background: #1a1a1a;
+        }
+        .history-section {
+            padding: 80px 0;
+        }
+        .card {
+            border: none;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .dark-mode .card, .college-mode .card {
+            background: #2a2a2a;
+            color: #f0f0f0;
+        }
+        .card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.2);
+        }
+        .theme-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+        }
+        .theme-toggle select {
+            padding: 10px;
+            border-radius: 10px;
+            background: white;
+            border: 1px solid #ccc;
+            font-size: 1rem;
+        }
+        .dark-mode .theme-toggle select {
+            background: #444;
+            color: white;
+            border-color: #666;
+        }
+        footer {
+            background: #003087;
+            color: white;
+            padding: 20px 0;
+        }
+        .dark-mode footer, .college-mode footer {
+            background: #1a1a1a;
+        }
+    </style>
+</head>
+<body class="light-mode">
+    <div class="theme-toggle">
+        <select id="theme-select">
+            <option value="light">Light Mode</option>
+            <option value="dark">Dark Mode</option>
+            <option value="college">College Theme</option>
+        </select>
+    </div>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
+            <a class="navbar-brand" href="index.html">CampusTrace</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="options.html">Options</a></li>
+                    <li class="nav-item"><a class="nav-link" href="search.html">Search</a></li>
+                    <li class="nav-item"><a class="nav-link" href="add.html">Add Item</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <section class="history-section">
+        <div class="container">
+            <h2>Claim History</h2>
+            <div class="row" id="history-row">
+                <!-- Claimed items here -->
+            </div>
+        </div>
+    </section>
+    <footer class="text-center">
+        <div class="container">
+            <p>&copy; 2025 CampusTrace. Connecting campuses worldwide.</p>
+        </div>
+    </footer>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const CLAIM_HISTORY_KEY = 'campusTraceClaimHistory';
+        const themeSelect = document.getElementById('theme-select');
+        themeSelect.addEventListener('change', (e) => {
+            document.body.className = e.target.value + '-mode';
+            localStorage.setItem('theme', e.target.value);
+        });
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.body.className = savedTheme + '-mode';
+        themeSelect.value = savedTheme;
+
+        function loadHistory() {
+            const history = JSON.parse(localStorage.getItem(CLAIM_HISTORY_KEY)) || [];
+            const row = document.getElementById('history-row');
+            row.innerHTML = '';
+            if (history.length === 0) {
+                row.innerHTML = '<p class="text-center">No items have been claimed yet.</p>';
+                return;
+            }
+            history.forEach(item => {
+                const col = document.createElement('div');
+                col.className = 'col-md-4 mb-4';
+                const card = document.createElement('div');
+                card.className = 'card';
+                const body = document.createElement('div');
+                body.className = 'card-body';
+                body.innerHTML = `
+                    <h5 class="card-title">${item.name}</h5>
+                    <p class="card-text">Claimed by: ${item.claimedBy}</p>
+                    <p class="card-text"><small>Claimed on: ${item.date}</small></p>
+                `;
+                card.appendChild(body);
+                col.appendChild(card);
+                row.appendChild(col);
+            });
+        }
+        loadHistory();
+    </script>
+</body>
+</html>
